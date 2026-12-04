@@ -27,10 +27,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run radar
-        run: |
-  python main.py
-  python tarefas.py
+       name: Run radar
+      -  run: |
+          python main.py
+          python tarefas.py
 
       - name: Save results
         run: |
