@@ -1,8 +1,14 @@
+
 name: Robin Hood 24 - Radar
+
 on:
   workflow_dispatch:
   schedule:
     - cron: "17 */6 * * *"
+
+concurrency:
+  group: robin-hood-24-radar
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -30,10 +36,13 @@ jobs:
           git config user.name "robin-hood-24-bot"
           git config user.email "actions@users.noreply.github.com"
           git add dados/
+
           if git diff --cached --quiet; then
             echo "Nenhuma alteração para guardar."
-          else
-            git commit -m "Atualizar radar de oportunidades"
-            git pull --rebase origin main
-            git push origin HEAD:main
+            exit 0
           fi
+
+          git commit -m "Atualizar radar de oportunidades"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
