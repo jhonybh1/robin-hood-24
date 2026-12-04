@@ -1,6 +1,4 @@
-
 name: Robin Hood 24 - Radar
-
 on:
   workflow_dispatch:
   schedule:
