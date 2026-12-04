@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   radar:
@@ -20,37 +20,27 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
+      - name: Run main radar
+        run: python main.py
+
+      - name: Run paid tasks radar
+        run: python tarefas.py
+
+      - name: Check generated files
         run: |
-          python -m pip install --upgrade pip
+          echo "Arquivos gerados:"
+          ls -lah dados/
 
-      - name: Run radar
-        run: |
-          python main.py
-          python tarefas.py
-
-      - name: Save results
-        run: |
-          git config user.name "robin-hood-24-bot"
-          git config user.email "actions@users.noreply.github.com"
-
-          git add dados/
-
-          if git diff --cached --quiet; then
-            echo "No changes"
-            exit 0
-          fi
-
-          git commit -m "Atualizar radar de oportunidades"
-
-          git fetch origin main
-          git rebase -X theirs origin/main
-          git push origin HEAD:main
+      - name: Save radar results
+        uses: actions/upload-artifact@v4
+        with:
+          name: robin-hood-24-resultados-${{ github.run_number }}
+          path: dados/
+          if-no-files-found: error
+          retention-days: 90
