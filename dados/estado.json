@@ -1,8 +1,14 @@
 {
-  "ultima_execucao_utc": "2026-12-04T16:27:02+00:00",
-  "registos_unicos": 1019,
-  "programas_com_recompensa_assinalada": 684,
-  "novos_desde_execucao_anterior": 1019,
-  "alterados_desde_execucao_anterior": 0,
-  "aviso": "Listagem informativa. Confirmar sempre a política oficial, elegibilidade, âmbito e regras antes de qualquer teste."
+  "ultima_execucao_utc": "2026-12-04T22:48:06+00:00",
+  "total_programas": 1019,
+  "com_recompensa_anunciada": 684,
+  "para_validacao_manual": 684,
+  "sem_recompensa_confirmada": 335,
+  "nota": "Classificação automática baseada nos dados publicados. Elegibilidade em Portugal, custos e pagamentos devem ser confirmados nas regras oficiais de cada programa.",
+  "ficheiros_gerados": [
+    "dados/oportunidades.csv",
+    "dados/prioridade_financeira.csv",
+    "dados/validacao_manual.csv",
+    "dados/sem_recompensa_confirmada.csv"
+  ]
 }
