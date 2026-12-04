@@ -1,3 +1,4 @@
+
 name: Robin Hood 24 - Radar
 
 on:
@@ -26,8 +27,13 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-       name: Run radar
-      -  run: |
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+
+      - name: Run radar
+        run: |
           python main.py
           python tarefas.py
 
@@ -35,12 +41,16 @@ jobs:
         run: |
           git config user.name "robin-hood-24-bot"
           git config user.email "actions@users.noreply.github.com"
+
           git add dados/
+
           if git diff --cached --quiet; then
             echo "No changes"
             exit 0
           fi
+
           git commit -m "Atualizar radar de oportunidades"
+
           git fetch origin main
           git rebase origin/main
           git push origin HEAD:main
