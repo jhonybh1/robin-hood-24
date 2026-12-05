@@ -1,9 +1,9 @@
 
 #!/usr/bin/env python3
 """
-ROBIN HOOD 24 — Radar de Empregos Remotos
-Pesquisa vagas públicas e faz triagem conservadora.
-Não se candidata, não paga taxas e não garante contratação.
+ROBIN HOOD 24 — RADAR DE EMPREGOS
+Filtra vagas remotas compatíveis com atividades administrativas
+e digitais. Não confirma contratação nem elegibilidade legal.
 """
 
 import csv
@@ -11,7 +11,6 @@ import json
 import re
 import html
 import urllib.request
-import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -21,35 +20,104 @@ PASTA.mkdir(exist_ok=True)
 ARQUIVO_CSV = PASTA / "empregos.csv"
 ARQUIVO_JSON = PASTA / "estado_empregos.json"
 
-REMOTIVE_URL = "https://remotive.com/api/remote-jobs?limit=100"
-ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api?page=1"
+FONTES = {
+    "Remotive": "https://remotive.com/api/remote-jobs?limit=100",
+    "Arbeitnow": "https://www.arbeitnow.com/api/job-board-api?page=1"
+}
 
-PALAVRAS = [
-    "excel", "spreadsheet", "data entry", "data annotation",
-    "data labeling", "administrative", "admin assistant",
-    "virtual assistant", "research", "internet research",
-    "document", "back office", "operations assistant",
-    "portuguese", "portuguese speaker", "spanish",
-    "spanish speaker", "transcription", "proofreading",
-    "content reviewer", "ai trainer", "ai evaluator",
-    "quality assurance", "customer support",
-    "customer service", "annotation", "linguistic",
-    "remote assistant", "project assistant"
+# Cargos diretamente relacionados ao perfil informado
+CARGOS_PRIORITARIOS = [
+    r"administrative assistant",
+    r"admin assistant",
+    r"office assistant",
+    r"virtual assistant",
+    r"data entry",
+    r"back office",
+    r"office administrator",
+    r"operations assistant",
+    r"project assistant",
+    r"research assistant",
+    r"document controller",
+    r"document specialist",
+    r"data coordinator",
+    r"administrative coordinator",
+    r"excel specialist",
+    r"spreadsheet"
+]
+
+# Atividades possíveis, mas que exigem avaliação individual
+CARGOS_ANALISE = [
+    r"customer support",
+    r"customer service",
+    r"content reviewer",
+    r"content moderator",
+    r"transcription",
+    r"transcriber",
+    r"proofreader",
+    r"linguistic",
+    r"data annotator",
+    r"data annotation",
+    r"ai evaluator",
+    r"ai trainer",
+    r"researcher",
+    r"quality assurance",
+    r"copywriter"
+]
+
+# Cargos incompatíveis com o perfil operacional informado
+CARGOS_DESCARTAR = [
+    r"developer",
+    r"engineer",
+    r"programmer",
+    r"software architect",
+    r"full.stack",
+    r"devops",
+    r"medical",
+    r"physician",
+    r"nurse",
+    r"doctor",
+    r"lawyer",
+    r"attorney",
+    r"accountant",
+    r"senior manager",
+    r"director",
+    r"sales development",
+    r"cybersecurity",
+    r"data scientist",
+    r"machine learning engineer"
+]
+
+IDIOMAS = [
+    "portuguese",
+    "português",
+    "spanish",
+    "espanhol",
+    "español"
 ]
 
 COLUNAS = [
-    "fonte", "cargo", "empresa", "tipo_contrato",
-    "localizacao_anunciada", "elegibilidade_portugal",
-    "salario_anunciado", "publicado_em", "idioma",
-    "compatibilidade_perfil", "pontuacao",
-    "classificacao", "url_oficial", "verificado_em_utc"
+    "fonte",
+    "cargo",
+    "empresa",
+    "tipo_contrato",
+    "localizacao_anunciada",
+    "elegibilidade_portugal",
+    "idioma_exigido",
+    "salario_anunciado",
+    "publicado_em",
+    "compatibilidade_perfil",
+    "pontuacao",
+    "classificacao",
+    "motivo_classificacao",
+    "url_oficial",
+    "verificado_em_utc"
 ]
 
 
 def consultar(url):
     pedido = urllib.request.Request(
         url,
-        headers={"User-Agent": "RobinHood24/1.0"}
+        headers={"User-Agent": "RobinHood24/2.0"}
     )
     with urllib.request.urlopen(pedido, timeout=30) as resposta:
         return json.loads(resposta.read().decode("utf-8"))
@@ -61,57 +129,79 @@ def limpar(texto):
     return re.sub(r"\s+", " ", texto).strip()
 
 
-def obter_vagas_remotive():
-    dados = consultar(REMOTIVE_URL)
+def obter_remotive():
+    dados = consultar(FONTES["Remotive"])
     return dados.get("jobs", [])
 
 
-def obter_vagas_arbeitnow():
-    dados = consultar(ARBEITNOW_URL)
-
+def obter_arbeitnow():
+    dados = consultar(FONTES["Arbeitnow"])
     if isinstance(dados, list):
         return dados
-
     return dados.get("data", [])
 
 
-def elegibilidade(localizacao):
-    local = str(localizacao or "").lower()
+def corresponde(texto, padroes):
+    return [
+        p for p in padroes
+        if re.search(p, texto, re.IGNORECASE)
+    ]
+
+
+def analisar_localizacao(local):
+    local = str(local or "").lower()
 
     if "worldwide" in local or "anywhere" in local:
-        return "Portugal indicado como possível; confirmar contrato"
+        return "Possível a partir de Portugal; confirmar com empregador"
 
     if "portugal" in local:
         return "Portugal mencionado; confirmar condições"
 
-    if "europe" in local or "emea" in local:
-        return "Região europeia; confirmar aceitação de Portugal"
+    if any(x in local for x in ["europe", "emea", "eu countries"]):
+        return "Região europeia; Portugal não confirmado"
+
+    if any(x in local for x in [
+        "united states", "usa", "u.s.", "canada",
+        "australia", "india", "brazil only"
+    ]):
+        return "Restrição geográfica aparente; descartar"
 
     if not local:
-        return "Não informado"
+        return "Localização não informada; elegibilidade desconhecida"
 
-    return "Não confirmado para Portugal"
+    if local.strip() == "remote":
+        return "Remoto sem país definido; confirmar Portugal"
+
+    return "Portugal não confirmado"
 
 
-def idioma_requisito(texto):
+def analisar_idioma(texto):
     texto = texto.lower()
 
-    padroes = [
+    ingles = [
         r"fluent english",
         r"native english",
         r"english required",
-        r"c1 english",
+        r"professional english",
         r"advanced english",
-        r"professional english"
+        r"english c1",
+        r"english b2",
+        r"excellent english",
+        r"written and spoken english",
+        r"business english"
     ]
 
-    if any(re.search(p, texto) for p in padroes):
-        return "Inglês exigido ou indicado; verificar nível"
+    encontrados = corresponde(texto, ingles)
 
-    if "portuguese" in texto or "spanish" in texto:
-        return "Português ou espanhol mencionado; confirmar nível"
+    if encontrados:
+        return "Inglês exigido ou indicado"
 
-    return "Verificar idioma no anúncio"
+    idiomas = [idioma for idioma in IDIOMAS if idioma in texto]
+
+    if idiomas:
+        return "Português/espanhol mencionado; confirmar nível"
+
+    return "Idioma não confirmado no anúncio"
 
 
 def analisar(vaga, fonte):
@@ -119,10 +209,45 @@ def analisar(vaga, fonte):
     empresa = limpar(
         vaga.get("company_name", vaga.get("company", ""))
     )
-
     descricao = limpar(vaga.get("description", ""))
     tags = limpar(vaga.get("tags", ""))
+
     texto = f"{titulo} {descricao} {tags}".lower()
+    titulo_lower = titulo.lower()
+
+    url = vaga.get("url", "")
+
+    if not str(url).startswith("https://"):
+        return None
+
+    # Confirmar que a vaga é remota
+    remoto = (
+        fonte == "Remotive"
+        or vaga.get("remote") is True
+    )
+
+    if not remoto:
+        return None
+
+    # Primeiro, excluir profissões incompatíveis
+    incompatibilidades = corresponde(
+        titulo_lower, CARGOS_DESCARTAR
+    )
+
+    if incompatibilidades:
+        return None
+
+    prioridade = corresponde(
+        titulo_lower, CARGOS_PRIORITARIOS
+    )
+
+    analise = corresponde(
+        titulo_lower, CARGOS_ANALISE
+    )
+
+    # Não aceitar uma vaga apenas porque menciona Excel
+    if not prioridade and not analise:
+        return None
 
     local = (
         vaga.get("candidate_required_location")
@@ -130,36 +255,33 @@ def analisar(vaga, fonte):
         or ""
     )
 
-    url = vaga.get("url", "")
+    elegibilidade = analisar_localizacao(local)
 
-    if not url.startswith("https://"):
+    if "descartar" in elegibilidade.lower():
         return None
 
-    # O radar procura apenas oportunidades remotas.
-    remoto = fonte == "Remotive" or vaga.get("remote") is True
+    idioma = analisar_idioma(texto)
 
-    if not remoto:
-        return None
-
-    encontradas = [
-        palavra for palavra in PALAVRAS
-        if palavra in texto
-    ]
-
-    if not encontradas:
-        return None
-
-    pontos = min(len(set(encontradas)) * 10, 100)
-
-    portugal = elegibilidade(local)
-    idioma = idioma_requisito(texto)
-
-    if portugal.startswith("Portugal indicado"):
+    if prioridade:
         classificacao = "Prioridade de análise"
-    elif portugal.startswith("Portugal mencionado"):
-        classificacao = "Verificar condições"
+        motivo = "Cargo diretamente relacionado a tarefas administrativas"
+        pontos = 80
     else:
-        classificacao = "Elegibilidade não confirmada"
+        classificacao = "Análise manual"
+        motivo = "Atividade digital possível; experiência e requisitos a confirmar"
+        pontos = 50
+
+    if "não confirmado" in elegibilidade.lower() or \
+       "desconhecida" in elegibilidade.lower():
+        pontos -= 25
+
+    if "Inglês exigido" in idioma:
+        pontos -= 20
+
+    if "Português/espanhol mencionado" in idioma:
+        pontos += 10
+
+    pontos = max(0, min(pontos, 100))
 
     return {
         "fonte": fonte,
@@ -167,17 +289,21 @@ def analisar(vaga, fonte):
         "empresa": empresa,
         "tipo_contrato": vaga.get("job_type", ""),
         "localizacao_anunciada": local,
-        "elegibilidade_portugal": portugal,
+        "elegibilidade_portugal": elegibilidade,
+        "idioma_exigido": idioma,
         "salario_anunciado": vaga.get("salary", ""),
         "publicado_em": (
             vaga.get("publication_date")
             or vaga.get("created_at")
             or ""
         ),
-        "idioma": idioma,
-        "compatibilidade_perfil": ", ".join(sorted(set(encontradas))),
+        "compatibilidade_perfil": (
+            "Cargo administrativo"
+            if prioridade else "Atividade digital para análise"
+        ),
         "pontuacao": pontos,
         "classificacao": classificacao,
+        "motivo_classificacao": motivo,
         "url_oficial": url,
         "verificado_em_utc": datetime.now(
             timezone.utc
@@ -191,8 +317,8 @@ def main():
     erros = []
 
     consultas = [
-        ("Remotive", obter_vagas_remotive),
-        ("Arbeitnow", obter_vagas_arbeitnow)
+        ("Remotive", obter_remotive),
+        ("Arbeitnow", obter_arbeitnow)
     ]
 
     for nome, funcao in consultas:
@@ -210,7 +336,6 @@ def main():
             fontes[nome] = 0
             erros.append(f"{nome}: {str(erro)}")
 
-    # Eliminar anúncios duplicados pelo endereço.
     unicos = {}
 
     for vaga in resultados:
@@ -241,11 +366,16 @@ def main():
             1 for v in resultados
             if v["classificacao"] == "Prioridade de análise"
         ),
+        "analise_manual": sum(
+            1 for v in resultados
+            if v["classificacao"] == "Análise manual"
+        ),
         "erros": erros,
         "aviso": (
-            "Compatibilidade automática não confirma contratação, "
-            "elegibilidade legal, pagamento ou disponibilidade. "
-            "Consultar sempre o anúncio oficial."
+            "A classificação é automática. Não confirma "
+            "contratação em Portugal, autorização legal para "
+            "trabalhar, pagamento ou disponibilidade de vagas. "
+            "Consultar sempre o anúncio e o empregador."
         )
     }
 
@@ -259,4 +389,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
