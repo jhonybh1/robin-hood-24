@@ -1,4 +1,22 @@
 
+name: Robin Hood 24 - Radar
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+
+concurrency:
+  group: robin-hood-24-radar
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -19,8 +37,10 @@
 
       - name: Check generated files
         run: |
-          echo "Arquivos gerados:"
+          echo "Generated files:"
           ls -lah dados/
+          test -f dados/empregos.csv
+          test -f dados/estado_empregos.json
 
       - name: Save radar results
         uses: actions/upload-artifact@v4
