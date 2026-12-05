@@ -29,8 +29,8 @@ jobs:
       - name: Run main radar
         run: python main.py
 
-      - name: Run paid tasks radar
-        run: python tarefas.py
+       - name: Run remote jobs radar
+        run: python empregos.py
 
       - name: Check generated files
         run: |
