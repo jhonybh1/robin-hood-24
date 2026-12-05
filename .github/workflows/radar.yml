@@ -1,22 +1,4 @@
 
-name: Robin Hood 24 - Radar
-
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: "17 */6 * * *"
-
-concurrency:
-  group: robin-hood-24-radar
-  cancel-in-progress: false
-
-permissions:
-  contents: read
-
-jobs:
-  radar:
-    runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -29,7 +11,10 @@ jobs:
       - name: Run main radar
         run: python main.py
 
-       - name: Run remote jobs radar
+      - name: Run paid tasks radar
+        run: python tarefas.py
+
+      - name: Run remote jobs radar
         run: python empregos.py
 
       - name: Check generated files
